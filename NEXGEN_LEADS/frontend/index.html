@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nexgentics Cold Outreach</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="logo">
+        <span class="logo-icon">◆</span>
+        <h1>Nexgentics</h1>
+        <span class="tagline">Cold Outreach</span>
+      </div>
+      <div class="header-actions">
+        <div class="config-status" id="configStatus">
+          <span class="status-dot"></span>
+          <span class="status-text">Checking config…</span>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="configureBtn" style="display:none">Configure</button>
+      </div>
+    </header>
+
+    <!-- Setup page -->
+    <main class="main setup-page" id="setupPage">
+      <section class="card setup-card">
+        <h2>Setup</h2>
+        <p class="setup-desc">Configure your Google Sheets, Gmail, and campaign settings. Config is saved locally on your machine.</p>
+        <p class="config-dir" id="configDir"></p>
+
+        <form class="setup-form" id="setupForm">
+          <fieldset class="form-section">
+            <legend>Google Sheets</legend>
+            <label>
+              <span>Sheet Document ID</span>
+              <input type="text" name="google_sheet_id" id="google_sheet_id" placeholder="From URL: .../d/THIS_PART/edit" required>
+            </label>
+            <label>
+              <span>Sheet name (leads)</span>
+              <input type="text" name="google_sheet_name" id="google_sheet_name" placeholder="Sheet1">
+            </label>
+            <label>
+              <span>Discovered sheet (optional)</span>
+              <input type="text" name="google_sheet_name_discovered" id="google_sheet_name_discovered" placeholder="e.g. Discovered">
+              <small>Second worksheet in same doc to log discovered places and avoid re-adding.</small>
+            </label>
+            <label>
+              <span>Service account JSON</span>
+              <input type="file" name="service_account_file" id="service_account_file" accept=".json">
+              <small id="saStatus">Upload the JSON key from Google Cloud Console</small>
+            </label>
+          </fieldset>
+
+          <fieldset class="form-section">
+            <legend>Gmail</legend>
+            <label>
+              <span>Gmail address</span>
+              <input type="email" name="gmail_user" id="gmail_user" placeholder="you@gmail.com" required>
+            </label>
+            <label>
+              <span>App password</span>
+              <input type="password" name="gmail_app_password" id="gmail_app_password" placeholder="16-char app password" autocomplete="off">
+              <small>Create at <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a></small>
+            </label>
+          </fieldset>
+
+          <fieldset class="form-section">
+            <legend>Sender info</legend>
+            <label>
+              <span>Sender name</span>
+              <input type="text" name="sender_name" id="sender_name" placeholder="Nexgentics">
+            </label>
+            <label>
+              <span>Address (in signature)</span>
+              <input type="text" name="sender_address" id="sender_address" placeholder="PO Box 14523, Cincinnati, OH 45250">
+            </label>
+          </fieldset>
+
+          <fieldset class="form-section">
+            <legend>Discover (Places API)</legend>
+            <label>
+              <span>Google Places API key</span>
+              <input type="password" name="google_places_api_key" id="google_places_api_key" placeholder="Optional: for Discover churches/schools" autocomplete="off">
+              <small>Enable Places API in Cloud Console; use API key for free-tier discovery.</small>
+            </label>
+          </fieldset>
+
+          <fieldset class="form-section">
+            <legend>Campaign</legend>
+            <label>
+              <span>Batch size</span>
+              <input type="number" name="batch_size" id="batch_size" min="1" max="50" value="20">
+            </label>
+            <label>
+              <span>Delay between emails (minutes)</span>
+              <input type="number" name="delay_minutes" id="delay_minutes" min="0" max="60" value="2">
+            </label>
+            <label>
+              <span>Subject variant</span>
+              <select name="subject_variant" id="subject_variant">
+                <option value="quick_tip">Quick tip</option>
+                <option value="it_chaos">IT chaos</option>
+                <option value="downtime">Downtime</option>
+              </select>
+            </label>
+          </fieldset>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="saveBtn">
+              <span class="btn-text">Save configuration</span>
+              <span class="btn-loader"></span>
+            </button>
+            <button type="button" class="btn btn-ghost" id="backToDashboard">Back to dashboard</button>
+          </div>
+          <div class="setup-result" id="setupResult"></div>
+        </form>
+      </section>
+    </main>
+
+    <!-- Dashboard page -->
+    <main class="main dashboard-page" id="dashboardPage" style="display:none">
+      <section class="card diagnostics-card">
+        <div class="card-header">
+          <h2>Diagnostics</h2>
+          <button class="btn btn-ghost btn-sm" id="testFunnelBtn">Test again</button>
+        </div>
+        <p class="diagnostics-desc">Setup funnel: fix each step in order until all are green.</p>
+        <div class="funnel-steps" id="funnelSteps">
+          <p class="empty-state">Run test to check…</p>
+        </div>
+      </section>
+
+      <section class="card discover-card">
+        <h2>Discover leads</h2>
+        <p>Find churches and schools via Google Places, then add them to your leads sheet. Full campaign: discover → add → send.</p>
+        <p class="discover-note">Phone and website come from Place Details for the first 20 places per run; later results get name and address only. Email is never guessed—left blank.</p>
+        <p class="discover-location-desc">Select a state, then optionally add a city to narrow results.</p>
+        <div class="discover-form">
+          <label>
+            <span>State</span>
+            <select id="discoverState" required>
+              <option value="">— Select state —</option>
+              <!-- Populated by JS from /api/states -->
+            </select>
+          </label>
+          <label>
+            <span>City (optional)</span>
+            <input type="text" id="discoverCity" placeholder="e.g. Columbus" autocomplete="off">
+          </label>
+          <label>
+            <span>Target</span>
+            <select id="discoverTarget">
+              <option value="churches">Churches</option>
+              <option value="schools">Schools</option>
+              <option value="both">Churches and schools</option>
+            </select>
+          </label>
+          <label>
+            <span>Max new leads to add</span>
+            <input type="number" id="discoverMax" min="1" max="50" value="20" title="Stop after adding this many new leads (duplicates skipped)">
+          </label>
+          <button type="button" class="btn btn-primary" id="discoverBtn">
+            <span class="btn-text">Discover</span>
+            <span class="btn-loader"></span>
+          </button>
+        </div>
+        <!-- Loading progress stages -->
+        <div class="discover-progress" id="discoverProgress" style="display:none">
+          <div class="progress-bar-container">
+            <div class="progress-bar" id="discoverProgressBar"></div>
+          </div>
+          <div class="progress-stages" id="discoverStages">
+            <div class="progress-stage" data-stage="search">
+              <span class="stage-icon"></span>
+              <span class="stage-text">Searching Places API...</span>
+            </div>
+            <div class="progress-stage" data-stage="details">
+              <span class="stage-icon"></span>
+              <span class="stage-text">Fetching place details (phone, website)...</span>
+            </div>
+            <div class="progress-stage" data-stage="scrape">
+              <span class="stage-icon"></span>
+              <span class="stage-text">Scraping websites for emails...</span>
+            </div>
+            <div class="progress-stage" data-stage="sheet">
+              <span class="stage-icon"></span>
+              <span class="stage-text">Adding to sheet...</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="discover-preview-wrap" id="discoverPreviewWrap" style="display:none">
+          <div class="discover-preview-header">
+            <span id="discoverPreviewCount">0 places</span>
+          </div>
+          <div class="discover-add-to-sheet-error" id="discoverAddToSheetError" style="display:none"></div>
+          <div class="discover-preview-table" id="discoverPreview"></div>
+          <div class="discover-debug-wrap" id="discoverDebugWrap" style="display:none">
+            <h3 class="discover-debug-title">Discover debug</h3>
+            <div class="discover-debug-summary" id="discoverDebugSummary"></div>
+            <pre class="discover-debug-steps" id="discoverDebugSteps"></pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="card email-customize-card">
+        <div class="card-header">
+          <h2>Customize Email</h2>
+          <div class="card-header-actions">
+            <button class="btn btn-ghost btn-sm" id="sendTestEmailBtn">Send test email</button>
+            <button class="btn btn-ghost btn-sm" id="resetEmailTemplateBtn">Reset to default</button>
+          </div>
+        </div>
+        
+        <div class="email-customize-tabs">
+          <button class="email-tab active" data-tab="compose">Compose</button>
+          <button class="email-tab" data-tab="signature">Signature</button>
+          <button class="email-tab" data-tab="saved">Saved Templates</button>
+        </div>
+        
+        <!-- Compose Tab -->
+        <div class="email-tab-content active" id="tab-compose">
+          <div class="email-customize-container">
+            <div class="email-editor">
+              <div class="email-template-type">
+                <label class="email-editor-label">
+                  <span>Template type</span>
+                  <select id="emailTemplateType">
+                    <option value="first-touch">First Touch (Cold)</option>
+                    <option value="follow-up-1">Follow-up #1</option>
+                    <option value="follow-up-2">Follow-up #2</option>
+                    <option value="breakup">Breakup Email</option>
+                    <option value="custom">Custom</option>
+                  </select>
+                </label>
+              </div>
+              
+              <label class="email-editor-label">
+                <span>Subject line</span>
+                <input type="text" id="customEmailSubject" placeholder="{name}, quick tip for {company}">
+                <div class="char-count"><span id="subjectCharCount">0</span>/80 characters</div>
+              </label>
+              
+              <label class="email-editor-label">
+                <span>Opening line</span>
+                <input type="text" id="customEmailOpening" placeholder="Hi {name},">
+              </label>
+              
+              <label class="email-editor-label">
+                <span>Email body</span>
+                <textarea id="customEmailBody" rows="8" placeholder="I noticed lots of Ohio SMBs like {company} are dealing with {pain_point} in 2026..."></textarea>
+                <div class="char-count"><span id="bodyCharCount">0</span> characters · <span id="bodyWordCount">0</span> words</div>
+              </label>
+              
+              <label class="email-editor-label">
+                <span>Call to action</span>
+                <input type="text" id="customEmailCTA" placeholder="Open to a quick 10-min chat this week?">
+              </label>
+              
+              <label class="email-editor-label">
+                <span>Closing</span>
+                <select id="customEmailClosing">
+                  <option value="Best,">Best,</option>
+                  <option value="Thanks,">Thanks,</option>
+                  <option value="Cheers,">Cheers,</option>
+                  <option value="Talk soon,">Talk soon,</option>
+                  <option value="Looking forward,">Looking forward,</option>
+                  <option value="Warm regards,">Warm regards,</option>
+                </select>
+              </label>
+              
+              <div class="email-editor-actions">
+                <button class="btn btn-primary btn-sm" id="saveEmailTemplateBtn">Save template</button>
+                <button class="btn btn-ghost btn-sm" id="saveAsNewTemplateBtn">Save as new...</button>
+                <span class="email-save-status" id="emailSaveStatus"></span>
+              </div>
+              
+              <div class="email-placeholders">
+                <span class="placeholders-label">Available placeholders:</span>
+                <div class="placeholder-tags">
+                  <code class="placeholder-tag" data-placeholder="{name}">{name}</code>
+                  <code class="placeholder-tag" data-placeholder="{company}">{company}</code>
+                  <code class="placeholder-tag" data-placeholder="{pain_point}">{pain_point}</code>
+                  <code class="placeholder-tag" data-placeholder="{address}">{address}</code>
+                  <code class="placeholder-tag" data-placeholder="{phone}">{phone}</code>
+                  <code class="placeholder-tag" data-placeholder="{email}">{email}</code>
+                  <code class="placeholder-tag" data-placeholder="{website}">{website}</code>
+                </div>
+              </div>
+            </div>
+            
+            <div class="email-preview">
+              <div class="email-preview-header">
+                <span class="email-preview-label">Live Preview</span>
+                <select id="previewLeadSelect" class="email-preview-select">
+                  <option value="">Sample lead</option>
+                </select>
+              </div>
+              <div class="email-preview-envelope">
+                <div class="preview-from">
+                  <span class="preview-label">From:</span>
+                  <span id="previewFrom">Nexgentics &lt;you@gmail.com&gt;</span>
+                </div>
+                <div class="preview-to">
+                  <span class="preview-label">To:</span>
+                  <span id="previewTo">info@company.com</span>
+                </div>
+                <div class="preview-subject-line">
+                  <span class="preview-label">Subject:</span>
+                  <span id="previewSubject">Subject preview</span>
+                </div>
+              </div>
+              <div class="email-preview-content">
+                <div class="email-preview-body" id="previewBody">Body preview</div>
+                <div class="email-preview-signature" id="previewSignature">
+                  <!-- Signature will be rendered here -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Signature Tab -->
+        <div class="email-tab-content" id="tab-signature">
+          <div class="signature-builder">
+            <div class="signature-form">
+              <h3>Email Signature</h3>
+              <p class="signature-desc">Customize your professional email signature</p>
+              
+              <div class="signature-fields">
+                <label class="signature-field">
+                  <span>Your name</span>
+                  <input type="text" id="sigName" placeholder="John Smith">
+                </label>
+                <label class="signature-field">
+                  <span>Title / Role</span>
+                  <input type="text" id="sigTitle" placeholder="Founder & IT Consultant">
+                </label>
+                <label class="signature-field">
+                  <span>Company name</span>
+                  <input type="text" id="sigCompany" placeholder="Nexgentics">
+                </label>
+                <label class="signature-field">
+                  <span>Phone number</span>
+                  <input type="text" id="sigPhone" placeholder="(614) 555-1234">
+                </label>
+                <label class="signature-field">
+                  <span>Email</span>
+                  <input type="email" id="sigEmail" placeholder="john@nexgentics.com">
+                </label>
+                <label class="signature-field">
+                  <span>Website</span>
+                  <input type="url" id="sigWebsite" placeholder="https://nexgentics.com">
+                </label>
+                <label class="signature-field">
+                  <span>Address</span>
+                  <input type="text" id="sigAddress" placeholder="PO Box 14523, Cincinnati, OH 45250">
+                </label>
+                <label class="signature-field">
+                  <span>Calendar link (optional)</span>
+                  <input type="url" id="sigCalendar" placeholder="https://calendly.com/yourname">
+                </label>
+              </div>
+              
+              <div class="signature-style">
+                <label class="signature-field">
+                  <span>Signature style</span>
+                  <select id="sigStyle">
+                    <option value="minimal">Minimal</option>
+                    <option value="professional" selected>Professional</option>
+                    <option value="detailed">Detailed</option>
+                  </select>
+                </label>
+                <label class="signature-checkbox">
+                  <input type="checkbox" id="sigIncludeCalendar">
+                  <span>Include calendar booking link</span>
+                </label>
+              </div>
+              
+              <div class="signature-actions">
+                <button class="btn btn-primary btn-sm" id="saveSignatureBtn">Save signature</button>
+                <span class="signature-save-status" id="signatureSaveStatus"></span>
+              </div>
+            </div>
+            
+            <div class="signature-preview-wrap">
+              <h4>Signature Preview</h4>
+              <div class="signature-preview" id="signaturePreview">
+                <!-- Preview rendered here -->
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Saved Templates Tab -->
+        <div class="email-tab-content" id="tab-saved">
+          <div class="saved-templates">
+            <div class="saved-templates-header">
+              <h3>Your Saved Templates</h3>
+              <p>Quickly switch between your custom email templates</p>
+            </div>
+            <div class="saved-templates-list" id="savedTemplatesList">
+              <!-- Templates will be listed here -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card run-card">
+        <h2>Run campaign</h2>
+        <p>Send emails to filtered leads using the template above. Uses current filter settings from Leads section.</p>
+        <div class="run-form">
+          <label class="run-form-label">
+            <span>Template</span>
+            <select id="runTemplateSelect">
+              <option value="">Default (custom above)</option>
+            </select>
+          </label>
+          <label class="run-form-label">
+            <span>Campaign name</span>
+            <input type="text" id="runCampaignName" placeholder="e.g. Ohio churches - Jan 2026">
+          </label>
+          <label class="run-form-label">
+            <span>Max emails</span>
+            <input type="number" id="runMaxBatch" min="1" max="50" value="20">
+          </label>
+        </div>
+        <button class="btn btn-primary" id="runBtn" disabled>
+          <span class="btn-text">Run outreach</span>
+          <span class="btn-loader"></span>
+        </button>
+        <div class="run-result" id="runResult"></div>
+      </section>
+
+      <section class="card leads-card">
+        <div class="card-header">
+          <h2>Leads</h2>
+          <div class="card-header-actions">
+            <button class="btn btn-ghost btn-sm" id="refreshLeads">Refresh</button>
+            <button class="btn btn-ghost btn-sm" id="recomputeScoresBtn">Recompute scores</button>
+          </div>
+        </div>
+        <p class="leads-hint">Use <strong>Qualify with AI</strong> to have the AI call center qualify the lead; call qualified leads (Interested/Callback) manually when ready. Use <strong>Log call</strong> to record manual call outcomes.</p>
+        <div class="leads-filters" id="leadsFilters">
+          <div class="filter-row">
+            <label class="filter-checkbox">
+              <input type="checkbox" id="filterHasPhone">
+              <span>Has phone</span>
+            </label>
+            <label class="filter-checkbox">
+              <input type="checkbox" id="filterHasEmail">
+              <span>Has email</span>
+            </label>
+            <label class="filter-checkbox">
+              <input type="checkbox" id="filterEmailSent">
+              <span>Email sent</span>
+            </label>
+            <label class="filter-select">
+              <span>Min score:</span>
+              <select id="filterMinScore">
+                <option value="">Any</option>
+                <option value="1">1+</option>
+                <option value="2">2+</option>
+                <option value="3">3+</option>
+                <option value="5">5+</option>
+              </select>
+            </label>
+            <label class="filter-select">
+              <span>Reply:</span>
+              <select id="filterReplyStatus">
+                <option value="">Any</option>
+                <option value="interested">Interested</option>
+                <option value="replied">Replied</option>
+                <option value="not interested">Not Interested</option>
+              </select>
+            </label>
+            <label class="filter-select">
+              <span>Call:</span>
+              <select id="filterCallOutcome">
+                <option value="">Any</option>
+                <option value="interested">Interested</option>
+                <option value="callback">Callback</option>
+                <option value="not interested">Not Interested</option>
+                <option value="no answer">No Answer</option>
+              </select>
+            </label>
+            <button class="btn btn-ghost btn-sm" id="applyFiltersBtn">Apply</button>
+            <button class="btn btn-ghost btn-sm" id="clearFiltersBtn">Clear</button>
+          </div>
+        </div>
+        <div class="leads-count" id="leadsCount"></div>
+        <div class="leads-table-wrap" id="leadsTable">
+          <p class="empty-state">Load leads to view</p>
+        </div>
+
+        <!-- Log call modal -->
+        <div class="modal-overlay" id="logCallModal" aria-hidden="true">
+          <div class="modal card">
+            <div class="card-header">
+              <h2>Log call</h2>
+              <button type="button" class="btn btn-ghost btn-sm modal-close" id="logCallModalClose" aria-label="Close">&times;</button>
+            </div>
+            <div class="modal-body">
+              <p class="log-call-lead" id="logCallLeadInfo"></p>
+              <input type="hidden" id="logCallPhoneOrEmail" value="">
+              <label class="form-label">
+                <span>Call status</span>
+                <select id="logCallStatus">
+                  <option value="Completed">Completed</option>
+                  <option value="No Answer">No Answer</option>
+                  <option value="Busy">Busy</option>
+                  <option value="Left Voicemail">Left Voicemail</option>
+                </select>
+              </label>
+              <label class="form-label">
+                <span>Call outcome</span>
+                <select id="logCallOutcome">
+                  <option value="interested">Interested</option>
+                  <option value="callback">Callback</option>
+                  <option value="not interested">Not Interested</option>
+                  <option value="no answer">No Answer</option>
+                </select>
+              </label>
+            </div>
+            <div class="modal-actions">
+              <button type="button" class="btn btn-primary" id="logCallSubmit">Save</button>
+              <button type="button" class="btn btn-ghost" id="logCallCancel">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card inbox-card">
+        <div class="card-header">
+          <h2>Inbox</h2>
+          <div class="inbox-header-actions">
+            <span class="inbox-notification-badge" id="inboxNotificationBadge" style="display:none">
+              <span class="badge-count" id="notificationCount">0</span>
+              <span class="badge-text">important</span>
+            </span>
+            <button class="btn btn-ghost btn-sm" id="refreshInboxBtn">Refresh</button>
+          </div>
+        </div>
+        
+        <!-- Notification banner for important emails -->
+        <div class="inbox-notification-banner" id="inboxNotificationBanner" style="display:none">
+          <div class="notification-icon">!</div>
+          <div class="notification-content">
+            <strong id="notificationTitle">Important emails need attention</strong>
+            <p id="notificationText"></p>
+          </div>
+          <button class="btn btn-sm btn-primary" id="viewImportantBtn">View</button>
+          <button class="btn btn-ghost btn-sm notification-dismiss" id="dismissNotificationBtn">Dismiss</button>
+        </div>
+        
+        <p>AI-powered inbox filtering shows only outreach-related emails. Triage replies and mark as Interested/Not Interested.</p>
+        
+        <div class="inbox-filters">
+          <label class="filter-select">
+            <span>Days:</span>
+            <select id="inboxDays">
+              <option value="3">Last 3 days</option>
+              <option value="7" selected>Last 7 days</option>
+              <option value="14">Last 14 days</option>
+              <option value="30">Last 30 days</option>
+            </select>
+          </label>
+          <label class="filter-checkbox">
+            <input type="checkbox" id="filterOutreachOnly" checked>
+            <span>Outreach emails only</span>
+          </label>
+          <label class="filter-select">
+            <span>Classification:</span>
+            <select id="filterClassification">
+              <option value="">All</option>
+              <option value="interested">Interested</option>
+              <option value="question">Questions</option>
+              <option value="not_interested">Not Interested</option>
+              <option value="reply">General Reply</option>
+            </select>
+          </label>
+        </div>
+        
+        <div class="inbox-summary" id="inboxSummary" style="display:none">
+          <div class="summary-stat summary-outreach">
+            <span class="stat-value" id="summaryOutreachCount">0</span>
+            <span class="stat-label">Outreach</span>
+          </div>
+          <div class="summary-stat summary-interested">
+            <span class="stat-value" id="summaryInterestedCount">0</span>
+            <span class="stat-label">Interested</span>
+          </div>
+          <div class="summary-stat summary-questions">
+            <span class="stat-value" id="summaryQuestionCount">0</span>
+            <span class="stat-label">Questions</span>
+          </div>
+          <div class="summary-stat summary-important">
+            <span class="stat-value" id="summaryImportantCount">0</span>
+            <span class="stat-label">Important</span>
+          </div>
+        </div>
+        
+        <div class="inbox-list" id="inboxList">
+          <p class="empty-state">Click Refresh to load replies</p>
+        </div>
+      </section>
+
+      <section class="card templates-card">
+        <div class="card-header">
+          <h2>Templates</h2>
+          <button class="btn btn-ghost btn-sm" id="addTemplateBtn">Add template</button>
+        </div>
+        <p>Email templates with placeholders: {name}, {company}, {pain_point}, {sender_name}, {sender_address}</p>
+        <div class="templates-list" id="templatesList">
+          <p class="empty-state">No templates yet</p>
+        </div>
+        <div class="template-form-wrap" id="templateFormWrap" style="display:none">
+          <form class="template-form" id="templateForm">
+            <input type="hidden" id="templateFormId">
+            <label>
+              <span>Template ID</span>
+              <input type="text" id="templateId" placeholder="e.g. first-touch" required>
+            </label>
+            <label>
+              <span>Name</span>
+              <input type="text" id="templateName" placeholder="First Touch" required>
+            </label>
+            <label>
+              <span>Subject</span>
+              <input type="text" id="templateSubject" placeholder="{name}, quick tip for {company}" required>
+            </label>
+            <label>
+              <span>Body</span>
+              <textarea id="templateBody" rows="6" placeholder="Hi {name},&#10;&#10;I noticed {company}..."></textarea>
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary btn-sm">Save</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="cancelTemplateBtn">Cancel</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="card sequences-card">
+        <div class="card-header">
+          <h2>Sequences</h2>
+          <button class="btn btn-ghost btn-sm" id="addSequenceBtn">Add sequence</button>
+        </div>
+        <p>Multi-step outreach flows. Run sequences to process due steps.</p>
+        <div class="sequences-actions">
+          <button class="btn btn-primary btn-sm" id="runSequencesBtn">
+            <span class="btn-text">Run sequences</span>
+            <span class="btn-loader"></span>
+          </button>
+          <span class="sequences-status" id="sequencesStatus"></span>
+        </div>
+        <div class="sequences-list" id="sequencesList">
+          <p class="empty-state">No sequences yet</p>
+        </div>
+        <div class="sequence-form-wrap" id="sequenceFormWrap" style="display:none">
+          <form class="sequence-form" id="sequenceForm">
+            <label>
+              <span>Sequence ID</span>
+              <input type="text" id="sequenceId" placeholder="e.g. cold-outreach" required>
+            </label>
+            <label>
+              <span>Name</span>
+              <input type="text" id="sequenceName" placeholder="Cold Outreach" required>
+            </label>
+            <label>
+              <span>Entry rule (optional)</span>
+              <input type="text" id="sequenceEntryRule" placeholder="e.g. Score >= 2">
+            </label>
+            <div class="sequence-steps" id="sequenceSteps">
+              <h4>Steps</h4>
+              <div class="sequence-step-list" id="sequenceStepList"></div>
+              <button type="button" class="btn btn-ghost btn-sm" id="addStepBtn">Add step</button>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary btn-sm">Save sequence</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="cancelSequenceBtn">Cancel</button>
+            </div>
+          </form>
+        </div>
+        <div class="sequence-progress-wrap" id="sequenceProgressWrap">
+          <h4>Sequence progress</h4>
+          <div class="sequence-progress-list" id="sequenceProgressList">
+            <p class="empty-state">No leads enrolled in sequences</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      Cincinnati, OH · Desktop app · Built with LangGraph & Python
+    </footer>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
